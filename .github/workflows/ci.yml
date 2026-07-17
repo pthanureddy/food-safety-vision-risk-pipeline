@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.13.0+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[dev]"
+      - name: Run unit and integration tests
+        run: python -m pytest
+      - name: Run end-to-end training smoke test
+        run: |
+          python -m food_safety_vision.cli generate --output .ci-data --samples-per-class 8
+          python -m food_safety_vision.cli validate --manifest .ci-data/manifest.jsonl
+          python -m food_safety_vision.cli train --manifest .ci-data/manifest.jsonl --checkpoint .ci-artifacts/model.pt --metrics .ci-artifacts/metrics.json --epochs 1 --batch-size 8
+          python -m food_safety_vision.cli evaluate --manifest .ci-data/manifest.jsonl --checkpoint .ci-artifacts/model.pt
+
